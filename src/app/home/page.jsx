@@ -12,77 +12,73 @@ import {
   Bookmark,
   MoreHorizontal,
 } from "lucide-react";
+import { toast } from "@/components/ui/toast";
 
 const supabase = supabaseClient;
 
 export default function Home() {
   const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const router = useRouter();
   const [userId, setUserId] = useState(null);
-  useEffect(() => {
+  const [currentUserId, setCurrentUserId] = useState(null)
+  
     const getPosts = async () => {
-      try {
-        const { data, error } = await supabase.from("posts").select(`
+        const response = await supabase.from("posts").select(`
           *,
           profile (
             username,
             profileimage
           ), comments(count), like( userId)
         `);
-
-        if (error) {
-          console.error("Error fetching posts:", error);
-          return;
-        }
-
-        setPosts(data || []);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    getPosts();
-  }, []);
+        setPosts(response.data);
+   }
+  const getCurrentUser = async () => {
+    const response = await supabase.auth.getUser()
+    console.log(response)
+    setCurrentUserId(response.data.user.id)
+  }
   const getUser = async () => {
     const response = await supabase.auth.getUser();
-    setUserId(response.data.user.id);
+    setCurrentUserId(response.data.user.id);
   };
   useEffect(() => {
+    getPosts()
     getUser();
+    getCurrentUser();
   }, []);
   const redirectCommentPage = (postId) => {
     router.push(`/comment/${postId}`);
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-zinc-50 flex items-center justify-center">
-        <div className="w-7 h-7 rounded-full border-2 border-zinc-300 border-t-zinc-900 animate-spin" />
-      </div>
-    );
-  }
+  
   const toggleLike = async (postId, likedUsers) => {
-    const userIds = Object.values(likedUsers).map((like) => like.userId);
-    if (userIds.includes(userId)) {
+    const userIds = (likedUsers).map((like) => like.userId);
+    const isLiked = userIds.includes(currentUserId);
+    if (isLiked) {
       const response = await supabase
         .from("like")
         .delete()
         .eq("postId", postId)
-        .eq("userId", userId);
-      console.log(response);
-      return;
+        .eq("userId", currentUserId);
+      ;
+      if (response.success) {
+        toast.add({ type: "success", description: "Like removed"})
+      } else {
+        toast.add({ type: "error", description: "Please try again"})
+      }
     }else {
       const response = await supabase.from("like").insert({
         postId: postId,
-        userId: userId,
       });
-      console.log(response);
+      if (response.success) {
+        toast.add({ type: "success", description: "Liked"})
+      } else {
+        toast.add({ type: "error", description: "Please try again"})
+      }
     }
-      
+      await getPosts()
   }
+  
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
       <div className="max-w-md mx-auto bg-white min-h-screen shadow-sm border-x border-zinc-200/80">
@@ -188,6 +184,7 @@ export default function Home() {
                           size={22}
                           onClick={() => toggleLike(post.id, post.like)}
                           className="cursor-pointer hover:text-zinc-500 transition-colors"
+                          fill={post.like.map((like) => like.userId).includes(currentUserId) ? "red" : "white"}
                         />
                         <span className="text-xs font-medium text-zinc-700">
                           {post.like.length} {post.like.length === 1 ? "like" : "likes"}
@@ -203,15 +200,9 @@ export default function Home() {
                           {post.comments[0].count} {post.comments[0].count === 1 ? "comment" : "comments"}
                         </span>
                       </div>
-                      <Send
-                        size={21}
-                        className="cursor-pointer hover:text-zinc-500 transition-colors"
-                      />
+                     
                     </div>
-                    <Bookmark
-                      size={22}
-                      className="cursor-pointer hover:text-zinc-500 transition-colors"
-                    />
+                    
                   </div>
 
                   <p className="text-xs text-zinc-800 leading-normal break-words">
