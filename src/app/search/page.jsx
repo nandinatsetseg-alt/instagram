@@ -22,6 +22,9 @@ const Page = () => {
         if (query === "") return;
         searchProfile();
     }, [query])
+    const redirectProfilePage = (profileId) => {
+    router.push(`/profile/${profileId}`)
+}
     return (
     <div>
       <h1>Search Profile</h1>
@@ -30,7 +33,7 @@ const Page = () => {
         <div key={user.id}>
             <Avatar
                       className="w-8 h-8 cursor-pointer ring-1 ring-zinc-200"
-                      onClick={() => router.push("/profile")}
+                      onClick={() => redirectProfilePage(user.id)}
                     >
                       <AvatarImage src={user.profileimage} />
                       <AvatarFallback className="bg-zinc-900 text-white text-xs font-medium">

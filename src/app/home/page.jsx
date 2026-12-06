@@ -27,7 +27,7 @@ export default function Home() {
           *,
           profile (
             username,
-            profileimage
+            profileimage, id
           ), comments(count), like( userId)
         `);
         setPosts(response.data);
@@ -78,7 +78,9 @@ export default function Home() {
     }
       await getPosts()
   }
-  
+    const redirectProfilePage = (profileId) => {
+    router.push(`/profile/${profileId}`)
+}
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
       <div className="max-w-md mx-auto bg-white min-h-screen shadow-sm border-x border-zinc-200/80">
@@ -136,7 +138,7 @@ export default function Home() {
                   <div className="flex items-center gap-2.5">
                     <Avatar
                       className="w-8 h-8 cursor-pointer ring-1 ring-zinc-200"
-                      onClick={() => router.push("/profile")}
+                      onClick={() => redirectProfilePage(post.profile.id)}
                     >
                       <AvatarImage src={post.profile?.profileimage} />
                       <AvatarFallback className="bg-zinc-900 text-white text-xs font-medium">
