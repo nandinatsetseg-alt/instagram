@@ -4,7 +4,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabaseClient } from "@/supabase";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Avatar,
@@ -13,47 +13,74 @@ import {
 } from "@/components/ui/avatar";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "@/components/ui/toast";
+import { ArrowLeft } from "lucide-react";
 
 const Page = () => {
   const params = useParams();
+  const router = useRouter();
+
   const postId = params.postId;
   const supabase = supabaseClient;
+
   const [comment, setComment] = useState("");
   const [postComments, setPostComments] = useState([]);
 
-  
+  // Return to the exact post on the Home page
+  const goBackToPost = () => {
+    router.push(`/home?post=${postId}`);
+  };
+
+  // Get comments
   const getPostComments = async () => {
     const response = await supabase
-    .from("comments")
-    .select("*, profile(username, profileimage)")
-    .eq("postId", postId);
-    
-    setPostComments(response.data);
+      .from("comments")
+      .select("*, profile(username, profileimage)")
+      .eq("postId", postId);
+
+    if (response.error) {
+      console.error(response.error);
+      return;
+    }
+
+    setPostComments(response.data || []);
   };
-  
+
   useEffect(() => {
     getPostComments();
-  }, []);
-  
+  }, [postId]);
+
+  // Add a comment
   const addComment = async () => {
+    if (!comment.trim()) {
+      toast.add({
+        type: "error",
+        description: "Please write a comment first.",
+      });
+      return;
+    }
+
     const response = await supabase.from("comments").insert({
       postId: postId,
-      content: comment,
+      content: comment.trim(),
     });
-    if (response.success) {
+
+    if (!response.error) {
       await getPostComments();
+
       toast.add({
         type: "success",
         description: "Comment added successfully.",
       });
+
       setComment("");
+    } else {
+      toast.add({
+        type: "error",
+        description: "Failed to add comment.",
+      });
+      console.error(response.error);
     }
-      else {
-        toast.add({
-          type: "error",
-          description: "Failed to add comment.",
-        });
-    }
+
     console.log(response);
   };
 
@@ -65,18 +92,34 @@ const Page = () => {
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
-          <div>
-            <h1 className="text-lg font-semibold text-gray-900">
-              Comments
-            </h1>
-            <p className="text-xs text-gray-400 mt-1">
-              Join the conversation
-            </p>
+
+          <div className="flex items-center gap-3">
+
+            {/* Back Button */}
+            <button
+              onClick={goBackToPost}
+              className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-gray-100 transition"
+              aria-label="Back to post"
+            >
+              <ArrowLeft size={22} className="text-gray-800" />
+            </button>
+
+            <div>
+              <h1 className="text-lg font-semibold text-gray-900">
+                Comments
+              </h1>
+
+              <p className="text-xs text-gray-400 mt-1">
+                Join the conversation
+              </p>
+            </div>
+
           </div>
 
           <div className="text-sm text-gray-400">
             {postComments.length} comments
           </div>
+
         </div>
 
         {/* Comments List */}
@@ -84,6 +127,7 @@ const Page = () => {
 
           {postComments.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center py-20">
+
               <div className="w-16 h-16 rounded-full border-2 border-gray-800 flex items-center justify-center mb-4">
                 <span className="text-3xl">♡</span>
               </div>
@@ -95,6 +139,7 @@ const Page = () => {
               <p className="text-sm text-gray-400 mt-2">
                 Be the first to share your thoughts!
               </p>
+
             </div>
           ) : (
             postComments.map((comment) => {
@@ -106,7 +151,10 @@ const Page = () => {
 
                   {/* Avatar */}
                   <Avatar className="w-10 h-10 shrink-0 cursor-pointer">
-                    <AvatarImage src={comment.profile?.profileimage} />
+                    <AvatarImage
+                      src={comment.profile?.profileimage}
+                    />
+
                     <AvatarFallback className="bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 text-white font-semibold">
                       {comment.profile?.username?.slice(0, 2) || "U"}
                     </AvatarFallback>
@@ -116,8 +164,9 @@ const Page = () => {
                   <div className="flex-1 min-w-0">
 
                     <div className="flex flex-wrap items-center gap-2">
+
                       <span className="text-sm font-semibold text-gray-900">
-                        {comment.profile?.username}
+                        {comment.profile?.username || "Unknown"}
                       </span>
 
                       <span className="text-xs text-gray-400">
@@ -127,6 +176,7 @@ const Page = () => {
                             { addSuffix: true }
                           )}
                       </span>
+
                     </div>
 
                     <p className="text-sm text-gray-700 mt-1 leading-relaxed break-words">
@@ -152,14 +202,20 @@ const Page = () => {
               <Input
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    addComment();
+                  }
+                }}
                 placeholder="Add a comment..."
                 className="h-11 bg-[#fafafa] border-gray-200 rounded-full px-5 text-sm focus-visible:ring-1 focus-visible:ring-[#0095f6]"
               />
             </div>
 
-            {/* Button */}
+            {/* Post Button */}
             <Button
               onClick={addComment}
+              disabled={!comment.trim()}
               className="bg-[#0095f6] hover:bg-[#1877f2] text-white rounded-full px-6 font-semibold"
             >
               Post
@@ -179,9 +235,3 @@ const Page = () => {
 };
 
 export default Page;
-
-
-
-
-
-

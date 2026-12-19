@@ -1,23 +1,96 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { supabaseClient } from "@/supabase";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { useRouter } from "next/navigation";
-import { ImagePlus, X } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import Link from "next/link";
+
+import {
+  ImagePlus,
+  X,
+  ArrowLeft,
+  Home as HomeIcon,
+  Search,
+  PlusSquare,
+  UserRound,
+  Smile,
+  MapPin,
+} from "lucide-react";
+
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@/components/ui/avatar";
+
 const supabase = supabaseClient;
+
 export default function Home() {
   const [file, setFile] = useState(null);
   const [caption, setCaption] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const [currentUserId, setCurrentUserId] = useState(null);
+  const [currentProfile, setCurrentProfile] = useState(null);
+
+  const [previewUrl, setPreviewUrl] = useState(null);
+
   const router = useRouter();
 
-  // Select image
+  // GET CURRENT USER AND PROFILE
+  useEffect(() => {
+    const getCurrentUser = async () => {
+      const { data, error } = await supabase.auth.getUser();
+
+      if (error) {
+        console.log(error);
+        return;
+      }
+
+      const id = data.user?.id;
+
+      setCurrentUserId(id || null);
+
+      if (id) {
+        const { data: profile, error: profileError } =
+          await supabase
+            .from("profile")
+            .select("*")
+            .eq("id", id)
+            .single();
+
+        if (profileError) {
+          console.log(profileError);
+          return;
+        }
+
+        setCurrentProfile(profile);
+      }
+    };
+
+    getCurrentUser();
+  }, []);
+
+  // IMAGE PREVIEW
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
+
+  // SELECT IMAGE
   const handleFile = (e) => {
     const selectedFile = e.target.files?.[0];
 
@@ -34,25 +107,24 @@ export default function Home() {
     setFile(selectedFile);
   };
 
-  // Drag over upload area
+  // DRAG OVER
   const handleDragOver = (e) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(true);
   };
 
-  // Drag leaves upload area
+  // DRAG LEAVE
   const handleDragLeave = (e) => {
     e.preventDefault();
     e.stopPropagation();
 
-    // Avoid triggering when moving between child elements
     if (!e.currentTarget.contains(e.relatedTarget)) {
       setIsDragging(false);
     }
   };
 
-  // Drop image
+  // DROP IMAGE
   const handleDrop = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -74,12 +146,12 @@ export default function Home() {
     setFile(droppedFile);
   };
 
-  // Remove image
+  // REMOVE IMAGE
   const removeImage = () => {
     setFile(null);
   };
 
-  // Create post
+  // CREATE POST
   const handlePost = async () => {
     if (!file) {
       toast.add({
@@ -92,7 +164,7 @@ export default function Home() {
     setLoading(true);
 
     try {
-      // Upload image to Supabase
+      // UPLOAD IMAGE TO SUPABASE
       const filePath = `images/${Date.now()}-${file.name}`;
 
       const { error: uploadError } = await supabase.storage
@@ -101,12 +173,12 @@ export default function Home() {
 
       if (uploadError) throw uploadError;
 
-      // Get public URL
+      // GET PUBLIC URL
       const { data } = supabase.storage
         .from("POST_IMAGES")
         .getPublicUrl(filePath);
 
-      // Insert post into database
+      // INSERT POST INTO DATABASE
       const { error: insertError } = await supabase
         .from("posts")
         .insert({
@@ -137,163 +209,223 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fafafa] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-white text-zinc-900 pb-20">
 
-      <div className="w-full max-w-[850px] bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+      {/* TOP HEADER */}
+      <header className="sticky top-0 z-40 bg-white border-b border-gray-200">
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
+        <div className="max-w-md mx-auto h-14 px-4 flex items-center justify-between">
 
           <button
             onClick={() => router.back()}
-            className="text-sm font-medium text-gray-600 hover:text-black"
+            className="p-1"
+            type="button"
           >
-            Cancel
+            <ArrowLeft size={24} />
           </button>
 
-          <h1 className="font-semibold text-base text-gray-900">
+          <h1 className="font-semibold text-base">
             Create new post
           </h1>
 
           <button
             onClick={handlePost}
             disabled={!file || loading}
-            className="text-sm font-semibold text-[#0095f6] hover:text-blue-700 disabled:opacity-40"
+            className="text-sm font-semibold text-[#0095f6] disabled:opacity-40"
+            type="button"
           >
             {loading ? "Sharing..." : "Share"}
           </button>
 
         </div>
 
-        {/* Main Content */}
-        <div className="grid grid-cols-1 md:grid-cols-[1.2fr_0.8fr] min-h-[450px]">
+      </header>
 
-          {/* Image Upload Section */}
-          <div
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={`bg-[#fafafa] flex items-center justify-center border-b md:border-b-0 md:border-r border-gray-200 relative min-h-[350px] transition-all duration-200 ${
-              isDragging
-                ? "bg-blue-50 border-2 border-dashed border-[#0095f6]"
-                : ""
-            }`}
-          >
+      <main className="max-w-md mx-auto">
 
-            {file ? (
+        {/* PAGE TITLE */}
+        <section className="px-4 pt-5 pb-4">
 
-              /* Image Preview */
-              <div className="relative w-full h-full min-h-[350px]">
+          <h2 className="text-xl font-bold">
+            Create a post
+          </h2>
 
-                <img
-                  src={URL.createObjectURL(file)}
-                  alt="Post preview"
-                  className="absolute inset-0 w-full h-full object-contain"
+          <p className="text-sm text-gray-500 mt-1">
+            Share a moment with your friends.
+          </p>
+
+        </section>
+
+        {/* IMAGE UPLOAD */}
+        <section
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`mx-4 rounded-2xl overflow-hidden border transition-all duration-200 ${
+            isDragging
+              ? "border-2 border-dashed border-[#0095f6] bg-blue-50"
+              : "border-gray-200 bg-[#fafafa]"
+          }`}
+        >
+
+          {file ? (
+
+            /* IMAGE PREVIEW */
+            <div className="relative w-full aspect-square bg-black">
+
+              <img
+                src={previewUrl}
+                alt="Post preview"
+                className="w-full h-full object-contain"
+              />
+
+              {/* REMOVE IMAGE */}
+              <button
+                onClick={removeImage}
+                type="button"
+                className="absolute top-3 right-3 bg-black/60 text-white p-2 rounded-full hover:bg-black/80 transition"
+              >
+                <X size={19} />
+              </button>
+
+              {/* CHANGE IMAGE */}
+              <label className="absolute bottom-3 right-3 bg-black/60 text-white text-xs font-semibold px-3 py-2 rounded-full cursor-pointer">
+
+                Change photo
+
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFile}
+                  className="hidden"
                 />
 
-                <button
-                  onClick={removeImage}
-                  className="absolute top-3 right-3 bg-black/60 text-white p-2 rounded-full hover:bg-black/80 transition"
-                >
-                  <X size={18} />
-                </button>
+              </label>
+
+            </div>
+
+          ) : (
+
+            /* EMPTY UPLOAD AREA */
+            <div className="min-h-[320px] flex flex-col items-center justify-center text-center px-6 py-10">
+
+              <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-purple-500 via-pink-500 to-orange-400 flex items-center justify-center mb-5">
+
+                <ImagePlus
+                  size={38}
+                  className="text-white"
+                />
 
               </div>
 
-            ) : (
+              <h2 className="text-lg font-semibold text-gray-800 mb-2">
+                {isDragging
+                  ? "Drop your photo here!"
+                  : "Share your photos"}
+              </h2>
 
-              /* Empty Upload Area */
-              <div className="flex flex-col items-center text-center p-8">
+              <p className="text-sm text-gray-400 mb-6">
+                Choose a photo to share with everyone.
+              </p>
 
-                <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-purple-500 via-pink-500 to-orange-400 flex items-center justify-center mb-5">
-                  <ImagePlus size={38} className="text-white" />
-                </div>
+              <label className="bg-[#0095f6] hover:bg-blue-600 text-white text-sm font-semibold px-6 py-3 rounded-lg cursor-pointer transition">
 
-                <h2 className="text-xl font-light text-gray-800 mb-2">
-                  {isDragging
-                    ? "Drop your photo here!"
-                    : "Drag photos here"}
-                </h2>
+                Select from device
 
-                <p className="text-sm text-gray-400 mb-6">
-                  Share your moments with everyone
-                </p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFile}
+                  className="hidden"
+                />
 
-                <label className="bg-[#0095f6] hover:bg-blue-600 text-white text-sm font-semibold px-5 py-2.5 rounded-lg cursor-pointer transition">
-                  Select from computer
+              </label>
 
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFile}
-                    className="hidden"
-                  />
-                </label>
+              <p className="text-xs text-gray-400 mt-4">
+                You can also drag and drop a photo here.
+              </p>
 
-              </div>
+            </div>
 
-            )}
+          )}
 
-          </div>
+        </section>
 
-          {/* Caption Section */}
-          <div className="flex flex-col p-5">
+        {/* CAPTION SECTION */}
+        <section className="px-4 pt-6">
 
-            {/* Profile */}
-            <div className="flex items-center gap-3 mb-5">
+          {/* PROFILE */}
+          <div className="flex items-center gap-3 mb-5">
 
-              <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 p-[2px]">
+            <Avatar className="w-10 h-10">
 
-                <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-xs font-bold text-gray-700">
-                  U
-                </div>
+              <AvatarImage
+                src={currentProfile?.profileImage}
+              />
 
-              </div>
+              <AvatarFallback className="bg-gray-100 text-gray-700 font-semibold">
+                {currentProfile?.username?.slice(0, 2)?.toUpperCase() || "U"}
+              </AvatarFallback>
 
-              <span className="text-sm font-semibold text-gray-900">
-                username
+            </Avatar>
+
+            <div className="flex flex-col">
+
+              <span className="text-sm font-semibold">
+                {currentProfile?.username || "username"}
+              </span>
+
+              <span className="text-xs text-gray-400">
+                Creating a post
               </span>
 
             </div>
 
-            {/* Caption */}
+          </div>
+
+          {/* CAPTION */}
+          <div className="border border-gray-200 rounded-xl p-3">
+
             <Textarea
               placeholder="Write a caption..."
               maxLength={100}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              className="resize-none border-0 shadow-none focus-visible:ring-0 p-0 text-sm min-h-[180px] placeholder:text-gray-400"
+              className="resize-none border-0 shadow-none focus-visible:ring-0 p-0 text-sm min-h-[130px] placeholder:text-gray-400"
             />
 
-            {/* Character Counter */}
-            <div className="text-right text-xs text-gray-400 mt-2">
-              {caption.length}/100
-            </div>
+            <div className="flex justify-between items-center pt-3 border-t border-gray-100">
 
-            {/* Additional Options */}
-            <div className="border-t border-gray-100 mt-5 pt-4">
-
-              <div className="flex items-center justify-between text-sm text-gray-500">
-                <span>Add to your post</span>
-                <ImagePlus size={18} />
+              <div className="flex items-center gap-3 text-gray-400">
+                <Smile size={19} />
+                <ImagePlus size={19} />
               </div>
 
-            </div>
+              <span className="text-xs text-gray-400">
+                {caption.length}/100
+              </span>
 
-            {/* Share Button */}
-            <button
-              onClick={handlePost}
-              disabled={!file || loading}
-              className="mt-auto w-full bg-[#0095f6] hover:bg-[#1877f2] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm py-3 rounded-lg transition-all"
-            >
-              {loading ? "Sharing..." : "Share post"}
-            </button>
+            </div>
 
           </div>
 
-        </div>
+          
 
-      </div>
+          {/* SHARE BUTTON */}
+          <button
+            onClick={handlePost}
+            disabled={!file || loading}
+            type="button"
+            className="w-full mt-6 bg-[#0095f6] hover:bg-[#1877f2] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm py-3 rounded-xl transition-all"
+          >
+            {loading ? "Sharing..." : "Share post"}
+          </button>
+
+        </section>
+
+      </main>
+
+      
 
     </div>
   );
